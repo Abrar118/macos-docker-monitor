@@ -23,4 +23,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DockerMonitor-macos
-          path: dist/DockerMonitor-macos.zip
+          path: dist.noindex/DockerMonitor-macos.zip

@@ -76,11 +76,6 @@ struct NotchIslandView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isPressed: Bool = false
 
-    static let concaveShoulder: CGFloat = 8
-    static let seamOverlap: CGFloat = 14
-    static let chinHeight: CGFloat = 24
-    static let topOverlap: CGFloat = 8
-    static let scaleMargin: CGFloat = 6
     static let expandedContentWidth: CGFloat = 464
     static let shadowMargin: CGFloat = 16
 
@@ -130,114 +125,41 @@ struct NotchIslandView: View {
         let notchW = max(140, controller.notchWidth)
         let leftHalf = floor(notchW / 2)
         let rightHalf = notchW - leftHalf
-        let chinH = Self.topOverlap + Self.chinHeight
-        let washOpacity = hovered ? 0.08 : 0.0
-        let hairlineOpacity = hovered ? 0.22 : 0.08
-
-        let scaleFactor: CGFloat = {
-            if isPressed { return 0.97 }
-            if hovered { return (placement == .left || placement == .right) ? 1.045 : 1.035 }
-            return 1.0
-        }()
-
-        let scaleAnchor: UnitPoint = {
+        let h = max(28, controller.notchHeight)
+        let contentScale: CGFloat = isPressed ? 0.96 : (hovered ? 1.06 : 1.0)
+        let shape: NotchIslandShape = {
             switch placement {
-            case .left: return .topTrailing
-            case .right: return .topLeading
-            case .full, .auto, .wrap: return .top
+            case .left: return NotchIslandShape(tl: 0, tr: 0, bl: 11, br: 0)
+            case .right: return NotchIslandShape(tl: 0, tr: 0, bl: 0, br: 11)
+            case .full, .auto: return NotchIslandShape(tl: 0, tr: 0, bl: 11, br: 11)
             }
         }()
 
-        Group {
+        // Exactly notch-height; spills sideways only. Everything (notch + spill) is one hit area.
+        HStack(spacing: 0) {
             switch placement {
             case .left:
-                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 11, br: 0)
-                ZStack(alignment: .bottom) {
-                    shape.fill(Color.black)
-                    shape.fill(Color.white.opacity(washOpacity))
-                    halfNotchContent
-                        .padding(.top, Self.topOverlap)
-                        .frame(width: leftHalf, height: chinH)
-                }
-                .frame(width: leftHalf, height: chinH)
-                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
-                .overlay(alignment: .trailing) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(width: 0.5, height: max(10, Self.chinHeight - 4))
-                        .padding(.top, Self.topOverlap)
-                }
-                .clipShape(shape)
-                .scaleEffect(scaleFactor, anchor: scaleAnchor)
-                .padding(.leading, Self.scaleMargin)
-                .padding(.bottom, Self.scaleMargin)
-
+                wing(halfNotchContent, key: LeftWingWidthKey.self, scale: contentScale)
+                Spacer().frame(width: leftHalf)
             case .right:
-                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 0, br: 11)
-                ZStack(alignment: .bottom) {
-                    shape.fill(Color.black)
-                    shape.fill(Color.white.opacity(washOpacity))
-                    halfNotchContent
-                        .padding(.top, Self.topOverlap)
-                        .frame(width: rightHalf, height: chinH)
-                }
-                .frame(width: rightHalf, height: chinH)
-                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(width: 0.5, height: max(10, Self.chinHeight - 4))
-                        .padding(.top, Self.topOverlap)
-                }
-                .clipShape(shape)
-                .scaleEffect(scaleFactor, anchor: scaleAnchor)
-                .padding(.trailing, Self.scaleMargin)
-                .padding(.bottom, Self.scaleMargin)
-
+                Spacer().frame(width: rightHalf)
+                wing(halfNotchContent, key: RightWingWidthKey.self, scale: contentScale)
             case .full, .auto:
-                let shape = NotchIslandShape(tl: 0, tr: 0, bl: 12, br: 12)
-                ZStack(alignment: .bottom) {
-                    shape.fill(Color.black)
-                    shape.fill(Color.white.opacity(washOpacity))
-                    fullNotchContent
-                        .padding(.top, Self.topOverlap)
-                        .frame(width: notchW, height: chinH)
-                }
-                .frame(width: notchW, height: chinH)
-                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
-                .clipShape(shape)
-                .scaleEffect(scaleFactor, anchor: scaleAnchor)
-                .padding(.horizontal, Self.scaleMargin)
-                .padding(.bottom, Self.scaleMargin)
-
-            case .wrap:
-                let h = max(28, controller.notchHeight)
-                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
-                HStack(spacing: 0) {
-                    Spacer().frame(width: Self.concaveShoulder)
-                    wrapLeftWing
-                        .frame(minWidth: 44)
-                        .background(widthReader(key: LeftWingWidthKey.self))
-                    Spacer().frame(width: notchW)
-                    wrapRightWing
-                        .frame(minWidth: 44)
-                        .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: Self.concaveShoulder)
-                }
-                .frame(height: h)
-                .background(
-                    ZStack {
-                        shape.fill(Color.black)
-                        shape.fill(Color.white.opacity(washOpacity))
-                    }
-                )
-                .overlay(shape.stroke(Color.white.opacity(hairlineOpacity), lineWidth: 0.5))
-                .clipShape(shape)
-                .scaleEffect(scaleFactor, anchor: scaleAnchor)
-                .padding(.horizontal, Self.scaleMargin)
-                .padding(.bottom, Self.scaleMargin)
+                wing(wrapLeftWing, key: LeftWingWidthKey.self, scale: contentScale)
+                Spacer().frame(width: notchW)
+                wing(wrapRightWing, key: RightWingWidthKey.self, scale: contentScale)
             }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: h)
+        .background(
+            ZStack {
+                shape.fill(Color.black)
+                shape.fill(Color.white.opacity(hovered ? 0.10 : 0))
+            }
+        )
+        .overlay(shape.stroke(Color.white.opacity(hovered ? 0.22 : 0.08), lineWidth: 0.5))
+        .clipShape(shape)
         .preferredColorScheme(.dark)
         .animation(.spring(response: 0.30, dampingFraction: 0.68), value: hovered)
         .animation(.easeOut(duration: 0.12), value: isPressed)
@@ -254,6 +176,14 @@ struct NotchIslandView: View {
         )
     }
 
+    private func wing<C: View, K: PreferenceKey>(_ content: C, key: K.Type, scale: CGFloat) -> some View where K.Value == CGFloat {
+        content
+            .fixedSize()
+            .background(widthReader(key: key))
+            .scaleEffect(scale)
+            .frame(minWidth: 44, maxWidth: .infinity)
+    }
+
     private var halfNotchContent: some View {
         HStack(spacing: 5) {
             Image(nsImage: DockerTheme.dockerIconImage(tint: whaleTint, size: 13))
@@ -268,22 +198,6 @@ struct NotchIslandView: View {
             }
         }
         .padding(.horizontal, 6)
-    }
-
-    private var fullNotchContent: some View {
-        HStack(spacing: 7) {
-            Image(nsImage: DockerTheme.dockerIconImage(tint: whaleTint, size: 14))
-            Text(vm.isDaemonStopped ? "Docker Off" : "\(countLabel) containers")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(vm.isDaemonStopped ? Color.secondary : Color.white.opacity(0.92))
-                .monospacedDigit()
-            if !vm.isDaemonStopped && vm.runningCount > 0 {
-                Circle()
-                    .fill(DockerTheme.runningGreen)
-                    .frame(width: 6, height: 6)
-            }
-        }
-        .padding(.horizontal, 10)
     }
 
     private var wrapLeftWing: some View {

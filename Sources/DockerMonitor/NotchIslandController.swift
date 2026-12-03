@@ -9,16 +9,6 @@ private final class NotchPanel: NSPanel {
 
 private final class TrackingHostingView<Content: View>: NSHostingView<Content> {
     var onHoverChanged: ((Bool) -> Void)?
-    var trackingInsets: NSEdgeInsets = NSEdgeInsetsZero {
-        didSet {
-            if abs(oldValue.left - trackingInsets.left) > 0.5 ||
-                abs(oldValue.right - trackingInsets.right) > 0.5 ||
-                abs(oldValue.top - trackingInsets.top) > 0.5 ||
-                abs(oldValue.bottom - trackingInsets.bottom) > 0.5 {
-                updateTrackingAreas()
-            }
-        }
-    }
     private var trackingArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -26,14 +16,8 @@ private final class TrackingHostingView<Content: View>: NSHostingView<Content> {
         if let trackingArea {
             removeTrackingArea(trackingArea)
         }
-        let targetRect = NSRect(
-            x: bounds.minX + trackingInsets.left,
-            y: bounds.minY + trackingInsets.bottom,
-            width: max(1, bounds.width - trackingInsets.left - trackingInsets.right),
-            height: max(1, bounds.height - trackingInsets.top - trackingInsets.bottom)
-        )
         let area = NSTrackingArea(
-            rect: targetRect,
+            rect: bounds,
             options: [.mouseEnteredAndExited, .activeAlways],
             owner: self,
             userInfo: nil
@@ -111,7 +95,8 @@ final class NotchIslandController: ObservableObject {
     private var globalKeyMonitor: Any?
     private var localKeyMonitor: Any?
     private var observers: [NSObjectProtocol] = []
-    private var workspaceObservers: [NSObjectProtocol] = []
+    private var peerTimer: Timer?
+    private var lastPeerRunning = false
     private var distributedObserver: NSObjectProtocol?
 
     private let collapsedLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
@@ -128,9 +113,6 @@ final class NotchIslandController: ObservableObject {
     deinit {
         for token in observers {
             NotificationCenter.default.removeObserver(token)
-        }
-        for token in workspaceObservers {
-            NSWorkspace.shared.notificationCenter.removeObserver(token)
         }
         if let distributedObserver {
             DistributedNotificationCenter.default().removeObserver(distributedObserver)
@@ -171,7 +153,6 @@ final class NotchIslandController: ObservableObject {
         collapseWorkItem?.cancel()
         collapseWorkItem = nil
 
-        hostingView?.trackingInsets = NSEdgeInsetsZero
         panel.level = expandedLevel
         panel.setFrame(target, display: true)
         panel.orderFrontRegardless()
@@ -204,7 +185,6 @@ final class NotchIslandController: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isExpanded, let panel = self.panel else { return }
             panel.level = self.collapsedLevel
-            self.updateTrackingInsets()
             self.updatePanelFrameIfNeeded()
         }
         collapseWorkItem = work
@@ -248,27 +228,13 @@ final class NotchIslandController: ObservableObject {
         }
         observers.append(screenObs)
 
-        let launchObs = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshDisplayAndPlacement()
+        // Poll for the peer app: NSWorkspace launch/terminate notifications proved unreliable for agent apps.
+        peerTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isPeerRunning() != self.lastPeerRunning else { return }
+                self.refreshDisplayAndPlacement()
             }
         }
-        workspaceObservers.append(launchObs)
-
-        let termObs = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                self?.refreshDisplayAndPlacement()
-            }
-        }
-        workspaceObservers.append(termObs)
 
         let defaultsObs = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
@@ -343,9 +309,10 @@ final class NotchIslandController: ObservableObject {
         notchWidth = geometry.notchRect.width
         notchHeight = geometry.notchRect.height
 
+        lastPeerRunning = isPeerRunning()
         let resolved = NotchLayoutCalculator.resolveEffectivePlacement(
             preference: vm.notchPlacement,
-            peerRunning: isPeerRunning(),
+            peerRunning: lastPeerRunning,
             defaultPairedSide: .right
         )
         if effectivePlacement != resolved {
@@ -354,26 +321,8 @@ final class NotchIslandController: ObservableObject {
 
         let initial = targetFrame(for: geometry)
         ensurePanel(initialFrame: initial)
-        updateTrackingInsets()
         updatePanelFrameIfNeeded()
         panel?.orderFrontRegardless()
-    }
-
-    private func updateTrackingInsets() {
-        guard let hostingView else { return }
-        if isExpanded {
-            hostingView.trackingInsets = NSEdgeInsetsZero
-            return
-        }
-        let m = NotchIslandView.scaleMargin
-        switch effectivePlacement {
-        case .left:
-            hostingView.trackingInsets = NSEdgeInsets(top: 0, left: m, bottom: m, right: 0)
-        case .right:
-            hostingView.trackingInsets = NSEdgeInsets(top: 0, left: 0, bottom: m, right: m)
-        case .full, .auto, .wrap:
-            hostingView.trackingInsets = NSEdgeInsets(top: 0, left: m, bottom: m, right: m)
-        }
     }
 
     private func targetFrame(for geometry: NotchGeometry) -> CGRect {
@@ -389,12 +338,7 @@ final class NotchIslandController: ObservableObject {
             geometry: geometry,
             placement: effectivePlacement,
             leftWidth: leftWingWidth,
-            rightWidth: rightWingWidth,
-            concaveShoulder: NotchIslandView.concaveShoulder,
-            seamOverlap: NotchIslandView.seamOverlap,
-            chinHeight: NotchIslandView.chinHeight,
-            topOverlap: NotchIslandView.topOverlap,
-            scaleMargin: NotchIslandView.scaleMargin
+            rightWidth: rightWingWidth
         )
     }
 

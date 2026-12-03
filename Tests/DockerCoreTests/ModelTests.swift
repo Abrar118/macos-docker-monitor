@@ -90,36 +90,29 @@ final class ModelTests: XCTestCase {
         let leftFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
             placement: .left,
-            leftWidth: 60,
+            leftWidth: 120,
             rightWidth: 0
         )
-        XCTAssertEqual(leftFrame, CGRect(x: 784, y: 1101, width: 116, height: 38))
+        XCTAssertEqual(leftFrame, CGRect(x: 670, y: 1131, width: 230, height: 38))
+        XCTAssertEqual(leftFrame.maxY, geometry.screenFrame.maxY) // flush with top, never below notch
+        XCTAssertEqual(leftFrame.height, geometry.notchRect.height)
 
         let rightFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
             placement: .right,
             leftWidth: 0,
-            rightWidth: 74
+            rightWidth: 80
         )
-        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1101, width: 116, height: 38))
-        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // Exact half-notch split at x = 900
-        XCTAssertEqual(rightFrame.maxX - 6, geometry.notchRect.maxX) // Zero right spill
+        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1131, width: 190, height: 38))
+        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // exact half-notch split, no overlap
 
         let fullFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
             placement: .full,
-            leftWidth: 0,
-            rightWidth: 0
+            leftWidth: 70,
+            rightWidth: 90
         )
-        XCTAssertEqual(fullFrame, CGRect(x: 784, y: 1101, width: 232, height: 38))
-
-        let wrapFrame = NotchLayoutCalculator.collapsedFrame(
-            geometry: geometry,
-            placement: .wrap,
-            leftWidth: 46,
-            rightWidth: 52
-        )
-        XCTAssertEqual(wrapFrame, CGRect(x: 730, y: 1125, width: 346, height: 44))
+        XCTAssertEqual(fullFrame, CGRect(x: 720, y: 1131, width: 380, height: 38))
 
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,

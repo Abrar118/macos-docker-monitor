@@ -19,11 +19,11 @@ Lightweight SwiftUI menu bar and Dynamic Island app (`DockerMonitor.app`) matchi
 ```bash
 swift test
 ./scripts/bundle.sh
-open dist/DockerMonitor.app
+open dist.noindex/DockerMonitor.app
 ```
 
 To install into Applications:
 
 ```bash
-cp -R dist/DockerMonitor.app /Applications/
+cp -R dist.noindex/DockerMonitor.app /Applications/
 ```
