@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import SwiftUI
 import DockerCore
 
@@ -16,6 +17,11 @@ final class DockerViewModel: ObservableObject {
     @AppStorage("customTerminalPath") var customTerminalPath: String = ""
     @AppStorage("lazydockerBinaryPath") var lazydockerBinaryPath: String = ""
 
+    @AppStorage("showDynamicIsland") var showDynamicIsland: Bool = true
+    @AppStorage("notchPlacement") var notchPlacementRaw: String = NotchPlacement.auto.rawValue
+    @AppStorage("expandIslandOnHover") var expandIslandOnHover: Bool = false
+    @AppStorage("menuBarIconOnly") var menuBarIconOnly: Bool = true
+
     @Published var activeTab: DockerTab = .containers
     @Published var loading: Bool = true
     @Published var containers: [DockerContainer] = []
@@ -29,6 +35,9 @@ final class DockerViewModel: ObservableObject {
     @Published var busyIds: Set<String> = []
     @Published var isRefreshingOpen: Bool = false
     @Published var isPopoverOpen: Bool = false
+    @Published var isIslandExpanded: Bool = false
+
+    var openSettingsAction: (() -> Void)?
 
     private let client = DockerClient()
     private var bgTimer: Timer?
@@ -38,6 +47,15 @@ final class DockerViewModel: ObservableObject {
     var terminalPreference: TerminalPreference {
         get { TerminalPreference(rawValue: terminalPreferenceRaw) ?? .auto }
         set { terminalPreferenceRaw = newValue.rawValue }
+    }
+
+    var notchPlacement: NotchPlacement {
+        get { NotchPlacement(rawValue: notchPlacementRaw) ?? .auto }
+        set { notchPlacementRaw = newValue.rawValue }
+    }
+
+    var isDetailVisible: Bool {
+        isPopoverOpen || isIslandExpanded
     }
 
     init() {
@@ -50,13 +68,33 @@ final class DockerViewModel: ObservableObject {
 
     func onPopoverOpenChanged(_ open: Bool) {
         isPopoverOpen = open
-        if open {
+        handleDetailVisibilityChanged(opened: open)
+    }
+
+    func onIslandExpandedChanged(_ open: Bool) {
+        isIslandExpanded = open
+        handleDetailVisibilityChanged(opened: open)
+    }
+
+    private func handleDetailVisibilityChanged(opened: Bool) {
+        if isDetailVisible {
             startOpenTimer()
-            Task {
-                await refreshOpenDetails()
+            if opened {
+                Task {
+                    await refreshOpenDetails()
+                }
             }
         } else {
             stopOpenTimer()
+        }
+    }
+
+    func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let openSettingsAction {
+            openSettingsAction()
+        } else {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }
 
@@ -69,7 +107,7 @@ final class DockerViewModel: ObservableObject {
         let secs = max(3, pollIntervalSeconds)
         bgTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(secs), repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.isPopoverOpen else { return }
+                guard let self, !self.isDetailVisible else { return }
                 await self.pollContainers(includeStats: false)
             }
         }
@@ -79,7 +117,7 @@ final class DockerViewModel: ObservableObject {
         stopOpenTimer()
         openTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isPopoverOpen else { return }
+                guard let self, self.isDetailVisible else { return }
                 await self.pollContainers(includeStats: true)
             }
         }

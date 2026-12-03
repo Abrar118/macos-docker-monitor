@@ -6,6 +6,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Dynamic Island (Notch)") {
+                Toggle("Show Dynamic Island at Camera Notch", isOn: $vm.showDynamicIsland)
+
+                Picker("Notch Placement", selection: $vm.notchPlacementRaw) {
+                    ForEach(NotchPlacement.allCases, id: \.rawValue) { placement in
+                        Text(placement.displayName).tag(placement.rawValue)
+                    }
+                }
+
+                Toggle("Expand Island on Hover", isOn: $vm.expandIslandOnHover)
+                Toggle("Menu Bar Icon Only", isOn: $vm.menuBarIconOnly)
+            }
+
             Section("Menu Bar and Polling") {
                 Toggle("Show Total Container Count (e.g. 2/4)", isOn: $vm.showTotalCount)
 
@@ -37,6 +50,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 470)
     }
 }

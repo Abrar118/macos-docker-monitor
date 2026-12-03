@@ -67,4 +67,49 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(df.volumes?.size, "134.7MB")
         XCTAssertEqual(df.buildCache?.size, "0B")
     }
+
+    func testNotchLayoutCalculatorCoexistenceAndFrames() {
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: false, defaultPairedSide: .right),
+            .wrap
+        )
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: true, defaultPairedSide: .right),
+            .right
+        )
+        XCTAssertEqual(
+            NotchLayoutCalculator.resolveEffectivePlacement(preference: .left, peerRunning: true, defaultPairedSide: .right),
+            .left
+        )
+
+        let geometry = NotchGeometry(
+            screenFrame: CGRect(x: 0, y: 0, width: 1800, height: 1169),
+            notchRect: CGRect(x: 790, y: 1131, width: 220, height: 38)
+        )
+
+        let rightFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .right,
+            leftWidth: 0,
+            rightWidth: 74
+        )
+        XCTAssertEqual(rightFrame, CGRect(x: 996, y: 1131, width: 96, height: 38))
+        XCTAssertEqual(rightFrame.minX, 996)
+
+        let wrapFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .wrap,
+            leftWidth: 46,
+            rightWidth: 52
+        )
+        XCTAssertEqual(wrapFrame, CGRect(x: 736, y: 1131, width: 334, height: 38))
+
+        let expanded = NotchLayoutCalculator.expandedFrame(
+            geometry: geometry,
+            contentWidth: 464,
+            contentHeight: 380
+        )
+        XCTAssertEqual(expanded, CGRect(x: 652, y: 735, width: 496, height: 434))
+        XCTAssertEqual(expanded.maxY, 1169)
+    }
 }

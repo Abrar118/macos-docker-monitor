@@ -4,39 +4,52 @@ import DockerCore
 
 struct MenuBarLabelView: View {
     @ObservedObject var vm: DockerViewModel
+    @Environment(\.openSettings) private var openSettings
+
+    private var iconTint: NSColor {
+        if vm.error != nil && vm.totalCount == 0 {
+            return NSColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1.0)
+        }
+        if vm.runningCount > 0 {
+            return NSColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 1.0)
+        }
+        return NSColor.white.withAlphaComponent(0.68)
+    }
 
     var body: some View {
-        HStack(spacing: 5) {
-            let tint: NSColor = {
-                if vm.error != nil && vm.totalCount == 0 {
-                    return NSColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1.0)
+        Group {
+            if vm.menuBarIconOnly {
+                Image(nsImage: DockerTheme.dockerIconImage(tint: iconTint, size: 16))
+                    .help("Docker Monitor")
+            } else {
+                HStack(spacing: 5) {
+                    Image(nsImage: DockerTheme.dockerIconImage(tint: iconTint, size: 15))
+
+                    let text: String = {
+                        if vm.error != nil && vm.totalCount == 0 { return "!" }
+                        if vm.loading { return "…" }
+                        return vm.showTotalCount ? "\(vm.runningCount)/\(vm.totalCount)" : "\(vm.runningCount)"
+                    }()
+
+                    Text(text)
+                        .font(.system(size: 11.5, weight: .bold))
+                        .monospacedDigit()
                 }
-                if vm.runningCount > 0 {
-                    return NSColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 1.0)
-                }
-                return NSColor.white.withAlphaComponent(0.68)
-            }()
-
-            Image(nsImage: DockerTheme.dockerIconImage(tint: tint, size: 15))
-
-            let text: String = {
-                if vm.error != nil && vm.totalCount == 0 { return "!" }
-                if vm.loading { return "…" }
-                return vm.showTotalCount ? "\(vm.runningCount)/\(vm.totalCount)" : "\(vm.runningCount)"
-            }()
-
-            Text(text)
-                .font(.system(size: 11.5, weight: .bold))
-                .monospacedDigit()
+            }
+        }
+        .onAppear {
+            vm.openSettingsAction = { openSettings() }
         }
     }
 }
 
 struct PopoverView: View {
     @ObservedObject var vm: DockerViewModel
+    var embeddedInIsland: Bool = false
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let content = VStack(alignment: .leading, spacing: 10) {
             headerBar
             diskStrip
             tabsBar
@@ -44,10 +57,16 @@ struct PopoverView: View {
         }
         .padding(14)
         .frame(width: 444)
-        .background(.ultraThinMaterial)
         .preferredColorScheme(.dark)
-        .onAppear { vm.onPopoverOpenChanged(true) }
-        .onDisappear { vm.onPopoverOpenChanged(false) }
+
+        if embeddedInIsland {
+            content
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .onAppear { vm.onPopoverOpenChanged(true) }
+                .onDisappear { vm.onPopoverOpenChanged(false) }
+        }
     }
 
     private var headerBar: some View {
@@ -103,18 +122,47 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .help("Refresh now")
 
-            SettingsLink {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 26, height: 26)
-                    .background(DockerTheme.chipFill, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(DockerTheme.cardBorder, lineWidth: 1))
+            if embeddedInIsland {
+                Button {
+                    onClose?()
+                    vm.openSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(DockerTheme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DockerTheme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
+            } else {
+                SettingsLink {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(DockerTheme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DockerTheme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded {
+                    NSApp.activate(ignoringOtherApps: true)
+                })
+                .help("Settings")
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture().onEnded {
-                NSApp.activate(ignoringOtherApps: true)
-            })
-            .help("Settings")
+
+            if embeddedInIsland, let onClose {
+                Button {
+                    onClose()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(DockerTheme.chipFill, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DockerTheme.cardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Collapse")
+            }
 
             Button {
                 NSApp.terminate(nil)
