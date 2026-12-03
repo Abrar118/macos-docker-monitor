@@ -104,6 +104,18 @@ final class ModelTests: XCTestCase {
         )
         XCTAssertEqual(wrapFrame, CGRect(x: 736, y: 1131, width: 334, height: 38))
 
+        let hoveredRight = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .right,
+            leftWidth: 0,
+            rightWidth: 74,
+            extraHeight: 5,
+            extraOuterWidth: 6
+        )
+        XCTAssertEqual(hoveredRight, CGRect(x: 996, y: 1126, width: 102, height: 43))
+        XCTAssertEqual(hoveredRight.maxY, 1169)
+        XCTAssertEqual(hoveredRight.minX, 996)
+
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,
             contentWidth: 464,

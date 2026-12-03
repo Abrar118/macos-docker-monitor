@@ -73,7 +73,6 @@ struct ExpandedContentHeightKey: PreferenceKey {
 struct NotchIslandView: View {
     @ObservedObject var vm: DockerViewModel
     @ObservedObject var controller: NotchIslandController
-    @State private var isHovering: Bool = false
 
     static let concaveShoulder: CGFloat = 8
     static let seamOverlap: CGFloat = 14
@@ -81,6 +80,9 @@ struct NotchIslandView: View {
     static let shadowMargin: CGFloat = 16
 
     private var whaleTint: NSColor {
+        if vm.isDaemonStopped {
+            return NSColor.white.withAlphaComponent(0.55)
+        }
         if vm.error != nil && vm.totalCount == 0 {
             return NSColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1.0)
         }
@@ -91,12 +93,14 @@ struct NotchIslandView: View {
     }
 
     private var countLabel: String {
+        if vm.isDaemonStopped { return "Off" }
         if vm.error != nil && vm.totalCount == 0 { return "!" }
         if vm.loading { return "…" }
         return vm.showTotalCount ? "\(vm.runningCount)/\(vm.totalCount)" : "\(vm.runningCount)"
     }
 
     private var statusDotColor: Color {
+        if vm.isDaemonStopped { return DockerTheme.mutedSlate }
         if vm.error != nil && vm.totalCount == 0 { return DockerTheme.errorRed }
         return vm.runningCount > 0 ? DockerTheme.runningGreen : DockerTheme.mutedSlate
     }
@@ -118,76 +122,98 @@ struct NotchIslandView: View {
     @ViewBuilder
     private var collapsedView: some View {
         let placement = controller.effectivePlacement
-        let h = max(28, controller.notchHeight)
+        let hovered = controller.isHovered
+        let h = max(28, controller.notchHeight) + (hovered ? 4 : 0)
+        let outerPad = Self.concaveShoulder + (hovered ? 5 : 0)
+        let bottomRadius: CGFloat = hovered ? 14 : 11
+
+        let fillGradient = LinearGradient(
+            stops: [
+                .init(color: .black, location: 0.0),
+                .init(color: .black, location: 0.45),
+                .init(color: hovered ? Color(red: 0.075, green: 0.105, blue: 0.145) : .black, location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        let hoverStroke = LinearGradient(
+            colors: [
+                DockerTheme.activeBlue.opacity(0.88),
+                DockerTheme.runningGreen.opacity(0.88),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
 
         Group {
             switch placement {
             case .left:
+                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: bottomRadius, br: 0)
                 HStack(spacing: 0) {
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                     pairedWingContent
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: LeftWingWidthKey.self))
                     Spacer().frame(width: Self.seamOverlap)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: 11, br: 0)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: 0, bl: 11, br: 0)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? DockerTheme.activeBlue.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
 
             case .right:
+                let shape = NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: bottomRadius)
                 HStack(spacing: 0) {
                     Spacer().frame(width: Self.seamOverlap)
                     pairedWingContent
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: 11)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: 0, tr: Self.concaveShoulder, bl: 0, br: 11)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? DockerTheme.activeBlue.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
 
             case .wrap, .auto:
+                let shape = NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: bottomRadius, br: bottomRadius)
                 HStack(spacing: 0) {
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                     wrapLeftWing
                         .frame(minWidth: 44)
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: LeftWingWidthKey.self))
                     Spacer().frame(width: controller.notchWidth)
                     wrapRightWing
                         .frame(minWidth: 44)
+                        .scaleEffect(hovered ? 1.05 : 1.0)
                         .background(widthReader(key: RightWingWidthKey.self))
-                    Spacer().frame(width: Self.concaveShoulder)
+                    Spacer().frame(width: outerPad)
                 }
                 .frame(height: h)
-                .background(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
-                        .fill(Color.black)
-                )
+                .background(shape.fill(fillGradient))
                 .overlay(
-                    NotchIslandShape(tl: Self.concaveShoulder, tr: Self.concaveShoulder, bl: 11, br: 11)
-                        .stroke(Color.white.opacity(isHovering ? 0.20 : 0.07), lineWidth: 0.75)
+                    shape.stroke(
+                        hovered ? AnyShapeStyle(hoverStroke) : AnyShapeStyle(Color.white.opacity(0.08)),
+                        lineWidth: hovered ? 1.25 : 0.75
+                    )
                 )
+                .shadow(color: hovered ? DockerTheme.activeBlue.opacity(0.30) : .clear, radius: 6, x: 0, y: 2)
             }
         }
+        .animation(.spring(response: 0.24, dampingFraction: 0.72), value: hovered)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isHovering = hovering
-            }
-            if hovering && vm.expandIslandOnHover && !controller.isExpanded {
-                controller.expand()
-            }
-        }
         .onTapGesture {
             controller.toggle()
         }
@@ -198,9 +224,9 @@ struct NotchIslandView: View {
             Image(nsImage: DockerTheme.dockerIconImage(tint: whaleTint, size: 14))
             Text(countLabel)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(vm.isDaemonStopped ? Color.secondary : Color.white.opacity(0.92))
                 .monospacedDigit()
-            if vm.runningCount > 0 {
+            if !vm.isDaemonStopped && vm.runningCount > 0 {
                 Circle()
                     .fill(DockerTheme.runningGreen)
                     .frame(width: 5.5, height: 5.5)
@@ -223,7 +249,7 @@ struct NotchIslandView: View {
         HStack(spacing: 4) {
             Text(countLabel)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(vm.isDaemonStopped ? Color.secondary : Color.white.opacity(0.92))
                 .monospacedDigit()
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)

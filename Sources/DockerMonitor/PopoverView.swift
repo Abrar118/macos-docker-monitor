@@ -4,9 +4,11 @@ import DockerCore
 
 struct MenuBarLabelView: View {
     @ObservedObject var vm: DockerViewModel
-    @Environment(\.openSettings) private var openSettings
 
     private var iconTint: NSColor {
+        if vm.isDaemonStopped {
+            return NSColor.white.withAlphaComponent(0.55)
+        }
         if vm.error != nil && vm.totalCount == 0 {
             return NSColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1.0)
         }
@@ -26,6 +28,7 @@ struct MenuBarLabelView: View {
                     Image(nsImage: DockerTheme.dockerIconImage(tint: iconTint, size: 15))
 
                     let text: String = {
+                        if vm.isDaemonStopped { return "Off" }
                         if vm.error != nil && vm.totalCount == 0 { return "!" }
                         if vm.loading { return "…" }
                         return vm.showTotalCount ? "\(vm.runningCount)/\(vm.totalCount)" : "\(vm.runningCount)"
@@ -36,9 +39,6 @@ struct MenuBarLabelView: View {
                         .monospacedDigit()
                 }
             }
-        }
-        .onAppear {
-            vm.openSettingsAction = { openSettings() }
         }
     }
 }
@@ -87,9 +87,11 @@ struct PopoverView: View {
                         )
                     }
                 }
-                Text(vm.error != nil && vm.totalCount == 0
-                    ? "Daemon unreachable"
-                    : "\(vm.runningCount) running · \(vm.totalCount) total")
+                Text(vm.isDaemonStopped
+                    ? "\(vm.installedRuntimeApp?.name ?? "Docker") stopped"
+                    : (vm.error != nil && vm.totalCount == 0
+                        ? "Daemon unreachable"
+                        : "\(vm.runningCount) running · \(vm.totalCount) total"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -179,6 +181,7 @@ struct PopoverView: View {
     }
 
     private var headerDotColor: Color {
+        if vm.isDaemonStopped { return DockerTheme.mutedSlate }
         if vm.error != nil && vm.totalCount == 0 { return DockerTheme.errorRed }
         return vm.runningCount > 0 ? DockerTheme.runningGreen : DockerTheme.mutedSlate
     }
@@ -233,30 +236,60 @@ struct PopoverView: View {
 
     @ViewBuilder
     private var containersList: some View {
-        if let err = vm.error {
-            Text(err)
-                .font(.system(size: 11))
-                .foregroundStyle(Color(red: 0.988, green: 0.647, blue: 0.647))
-                .padding(9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DockerTheme.errorRed.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(DockerTheme.errorRed.opacity(0.25), lineWidth: 1))
-        }
-
-        if vm.loading && vm.containers.isEmpty {
-            EmptyStateLabel(text: "Loading Docker containers…")
-        } else if vm.containers.isEmpty {
-            EmptyStateLabel(text: "No containers found.")
+        if vm.isDaemonStopped {
+            ItemCard {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(vm.installedRuntimeApp?.name ?? "Docker") is not running")
+                            .font(.system(size: 12.5, weight: .bold))
+                        Text("Start the runtime daemon to manage containers, images, and volumes.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let runtime = vm.installedRuntimeApp {
+                        Button {
+                            vm.startDockerRuntime()
+                        } label: {
+                            Text(vm.isStartingRuntime ? "Starting…" : "Start \(runtime.name)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(DockerTheme.activeBlue.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(DockerTheme.activeBlue.opacity(0.45), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(vm.isStartingRuntime)
+                    }
+                }
+            }
         } else {
-            ForEach(vm.containers) { c in
-                ContainerRowCard(
-                    container: c,
-                    isBusy: vm.busyIds.contains(c.id),
-                    onAction: { action in
-                        Task { await vm.runAction(action, on: c) }
-                    },
-                    onLogs: { vm.openLogs(for: c) }
-                )
+            if let err = vm.error {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(red: 0.988, green: 0.647, blue: 0.647))
+                    .padding(9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(DockerTheme.errorRed.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(DockerTheme.errorRed.opacity(0.25), lineWidth: 1))
+            }
+
+            if vm.loading && vm.containers.isEmpty {
+                EmptyStateLabel(text: "Loading Docker containers…")
+            } else if vm.containers.isEmpty {
+                EmptyStateLabel(text: "No containers found.")
+            } else {
+                ForEach(vm.containers) { c in
+                    ContainerRowCard(
+                        container: c,
+                        isBusy: vm.busyIds.contains(c.id),
+                        onAction: { action in
+                            Task { await vm.runAction(action, on: c) }
+                        },
+                        onLogs: { vm.openLogs(for: c) }
+                    )
+                }
             }
         }
     }

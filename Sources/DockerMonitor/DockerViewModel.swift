@@ -21,6 +21,7 @@ final class DockerViewModel: ObservableObject {
     @AppStorage("notchPlacement") var notchPlacementRaw: String = NotchPlacement.auto.rawValue
     @AppStorage("expandIslandOnHover") var expandIslandOnHover: Bool = false
     @AppStorage("menuBarIconOnly") var menuBarIconOnly: Bool = true
+    @AppStorage("showMenuBarWhenNotchActive") var showMenuBarWhenNotchActive: Bool = false
 
     @Published var activeTab: DockerTab = .containers
     @Published var loading: Bool = true
@@ -32,11 +33,14 @@ final class DockerViewModel: ObservableObject {
     @Published var diskSummary: DiskSummary?
     @Published var runtimeLabel: String?
     @Published var error: String?
+    @Published var isDaemonStopped: Bool = false
+    @Published var isStartingRuntime: Bool = false
     @Published var busyIds: Set<String> = []
     @Published var isRefreshingOpen: Bool = false
     @Published var isPopoverOpen: Bool = false
     @Published var isIslandExpanded: Bool = false
 
+    let installedRuntimeApp: DockerRuntimeApp? = DockerClient.detectInstalledRuntimeApp()
     var openSettingsAction: (() -> Void)?
 
     private let client = DockerClient()
@@ -138,8 +142,20 @@ final class DockerViewModel: ObservableObject {
             containers = snapshot.containers
             runningCount = snapshot.runningCount
             totalCount = snapshot.totalCount
+            isDaemonStopped = false
+            isStartingRuntime = false
             error = nil
+            if runtimeLabel == nil {
+                runtimeLabel = await client.detectRuntimeLabel()
+            }
+        } catch let daemonErr as DockerClientError {
+            isDaemonStopped = true
+            containers = []
+            runningCount = 0
+            totalCount = 0
+            error = daemonErr.localizedDescription
         } catch {
+            isDaemonStopped = false
             self.error = error.localizedDescription
         }
         loading = false
@@ -161,16 +177,49 @@ final class DockerViewModel: ObservableObject {
             containers = snap.containers
             runningCount = snap.runningCount
             totalCount = snap.totalCount
+            isDaemonStopped = false
+            isStartingRuntime = false
             error = nil
+        } catch let daemonErr as DockerClientError {
+            isDaemonStopped = true
+            containers = []
+            runningCount = 0
+            totalCount = 0
+            images = []
+            volumes = []
+            diskSummary = nil
+            error = daemonErr.localizedDescription
         } catch {
+            isDaemonStopped = false
             self.error = error.localizedDescription
         }
         loading = false
 
-        if let imgs = try? await iTask { images = imgs }
-        if let vols = try? await vTask { volumes = vols }
-        if let df = try? await dTask { diskSummary = df }
+        if !isDaemonStopped {
+            if let imgs = try? await iTask { images = imgs }
+            if let vols = try? await vTask { volumes = vols }
+            if let df = try? await dTask { diskSummary = df }
+        }
         runtimeLabel = await rTask
+    }
+
+    func startDockerRuntime() {
+        guard let runtime = installedRuntimeApp else { return }
+        isStartingRuntime = true
+        let url = URL(fileURLWithPath: runtime.appPath)
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                await self?.refreshOpenDetails()
+                if self?.isDaemonStopped == true {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    await self?.refreshOpenDetails()
+                }
+                self?.isStartingRuntime = false
+            }
+        }
     }
 
     func runAction(_ action: ContainerAction, on container: DockerContainer) async {

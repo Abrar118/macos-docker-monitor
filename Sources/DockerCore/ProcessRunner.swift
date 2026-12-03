@@ -87,14 +87,19 @@ public enum ProcessRunner {
     public static func run(
         executable: String,
         arguments: [String] = [],
-        timeoutSeconds: TimeInterval = 15
+        timeoutSeconds: TimeInterval = 15,
+        extraEnvironment: [String: String] = [:]
     ) async throws -> ProcessResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
-                process.environment = enrichedEnvironment()
+                var env = enrichedEnvironment()
+                for (k, v) in extraEnvironment {
+                    env[k] = v
+                }
+                process.environment = env
 
                 let outPipe = Pipe()
                 let errPipe = Pipe()
