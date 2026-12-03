@@ -71,7 +71,7 @@ final class ModelTests: XCTestCase {
     func testNotchLayoutCalculatorCoexistenceAndFrames() {
         XCTAssertEqual(
             NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: false, defaultPairedSide: .right),
-            .wrap
+            .full
         )
         XCTAssertEqual(
             NotchLayoutCalculator.resolveEffectivePlacement(preference: .auto, peerRunning: true, defaultPairedSide: .right),
@@ -87,14 +87,31 @@ final class ModelTests: XCTestCase {
             notchRect: CGRect(x: 790, y: 1131, width: 220, height: 38)
         )
 
+        let leftFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .left,
+            leftWidth: 60,
+            rightWidth: 0
+        )
+        XCTAssertEqual(leftFrame, CGRect(x: 784, y: 1101, width: 116, height: 38))
+
         let rightFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
             placement: .right,
             leftWidth: 0,
             rightWidth: 74
         )
-        XCTAssertEqual(rightFrame, CGRect(x: 996, y: 1131, width: 96, height: 38))
-        XCTAssertEqual(rightFrame.minX, 996)
+        XCTAssertEqual(rightFrame, CGRect(x: 900, y: 1101, width: 116, height: 38))
+        XCTAssertEqual(leftFrame.maxX, rightFrame.minX) // Exact half-notch split at x = 900
+        XCTAssertEqual(rightFrame.maxX - 6, geometry.notchRect.maxX) // Zero right spill
+
+        let fullFrame = NotchLayoutCalculator.collapsedFrame(
+            geometry: geometry,
+            placement: .full,
+            leftWidth: 0,
+            rightWidth: 0
+        )
+        XCTAssertEqual(fullFrame, CGRect(x: 784, y: 1101, width: 232, height: 38))
 
         let wrapFrame = NotchLayoutCalculator.collapsedFrame(
             geometry: geometry,
@@ -102,19 +119,7 @@ final class ModelTests: XCTestCase {
             leftWidth: 46,
             rightWidth: 52
         )
-        XCTAssertEqual(wrapFrame, CGRect(x: 736, y: 1131, width: 334, height: 38))
-
-        let hoveredRight = NotchLayoutCalculator.collapsedFrame(
-            geometry: geometry,
-            placement: .right,
-            leftWidth: 0,
-            rightWidth: 74,
-            extraHeight: 5,
-            extraOuterWidth: 6
-        )
-        XCTAssertEqual(hoveredRight, CGRect(x: 996, y: 1126, width: 102, height: 43))
-        XCTAssertEqual(hoveredRight.maxY, 1169)
-        XCTAssertEqual(hoveredRight.minX, 996)
+        XCTAssertEqual(wrapFrame, CGRect(x: 730, y: 1125, width: 346, height: 44))
 
         let expanded = NotchLayoutCalculator.expandedFrame(
             geometry: geometry,
